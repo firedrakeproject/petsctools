@@ -181,39 +181,39 @@ def test_default_options():
 
 @pytest.mark.skipnopetsc4py
 def test_inserted_options_cleans_shared_defaults():
-    """Check shared defaults are cleaned up across sequential child managers.
-    """
+    """Check shared defaults are cleaned up between repeated managers."""
     from petsc4py import PETSc
 
     options = PETSc.Options()
+    # this gets replaced by parent_{0,1}_ksp_type inside inserted_options
     options["parent_ksp_type"] = "cg"
+    # these do not change
     options["parent_0_pc_type"] = "jacobi"
     options["parent_1_ksp_type"] = "gmres"
     opts_before = dict(options.getAll())
-
-    # Treat `parent_` options as defaults for `parent_0_` and `parent_1_`.
     default_options_set = petsctools.DefaultOptionSet("parent", [0, 1])
-    children = [
-        petsctools.OptionsManager(
-            parameters={},
-            options_prefix=f"parent_{i}",
-            default_options_set=default_options_set,
-        )
-        for i in (0, 1)
-    ]
 
-    # Child 0 uses the shared KSP default; child 1's explicit KSP type wins.
-    assert children[0].parameters == {"ksp_type": "cg", "pc_type": "jacobi"}
-    assert children[1].parameters["ksp_type"] == "gmres"
+    opts1 = petsctools.OptionsManager(
+        parameters={},
+        options_prefix="parent_0",
+        default_options_set=default_options_set,
+    )
+    assert opts1.parameters == {"ksp_type": "cg", "pc_type": "jacobi"}
 
-    # Child 0's copied default is temporary, while its explicit PC type stays.
-    with children[0].inserted_options():
+    with opts1.inserted_options():
         assert options["parent_0_ksp_type"] == "cg"
+        assert options["parent_0_pc_type"] == "jacobi"
     assert "parent_0_ksp_type" not in options.getAll()
     assert options["parent_0_pc_type"] == "jacobi"
 
-    # Child 1's explicit KSP type remains after its context exits.
-    with children[1].inserted_options():
+    opts2 = petsctools.OptionsManager(
+        parameters={},
+        options_prefix="parent_1",
+        default_options_set=default_options_set,
+    )
+    assert opts2.parameters == {"ksp_type": "gmres"}
+
+    with opts2.inserted_options():
         assert options["parent_1_ksp_type"] == "gmres"
     assert options["parent_1_ksp_type"] == "gmres"
 
