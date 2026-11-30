@@ -192,6 +192,48 @@ def test_default_options():
 
 
 @pytest.mark.skipnopetsc4py
+def test_inserted_options_cleans_shared_defaults():
+    """Check shared defaults are cleaned up between repeated managers."""
+    from petsc4py import PETSc
+
+    options = PETSc.Options()
+    # this gets replaced by parent_{0,1}_ksp_type inside inserted_options
+    options["parent_ksp_type"] = "cg"
+    # these do not change
+    options["parent_0_pc_type"] = "jacobi"
+    options["parent_1_ksp_type"] = "gmres"
+    opts_before = dict(options.getAll())
+    default_options_set = petsctools.DefaultOptionSet("parent", [0, 1])
+
+    opts1 = petsctools.OptionsManager(
+        parameters={},
+        options_prefix="parent_0",
+        default_options_set=default_options_set,
+    )
+    assert opts1.parameters == {"ksp_type": "cg", "pc_type": "jacobi"}
+
+    with opts1.inserted_options():
+        assert options["parent_0_ksp_type"] == "cg"
+        assert options["parent_0_pc_type"] == "jacobi"
+    assert "parent_0_ksp_type" not in options.getAll()
+    assert options["parent_0_pc_type"] == "jacobi"
+
+    opts2 = petsctools.OptionsManager(
+        parameters={},
+        options_prefix="parent_1",
+        default_options_set=default_options_set,
+    )
+    assert opts2.parameters == {"ksp_type": "gmres"}
+
+    with opts2.inserted_options():
+        assert options["parent_1_ksp_type"] == "gmres"
+    assert options["parent_1_ksp_type"] == "gmres"
+
+    # Context managers must leave the original PETSc database unchanged.
+    assert options.getAll() == opts_before
+
+
+@pytest.mark.skipnopetsc4py
 def test_python_options_with_manager():
     prefix0_param = object()
     prefix1_param = object()
